@@ -6,7 +6,7 @@ def test_health():
     resposta = cliente.get("/health")      # 2. Agir: faz a requisição na rota
 
     assert resposta.status_code == 200   # 3. Verificar: respondeu com sucesso?
-    assert resposta.get_json() == {"status": "quebrado"}   # e o conteúdo é o esperado?
+    assert resposta.get_json() == {"status": "ok"}   # e o conteúdo é o esperado?
 
 def test_version_padrao(monkeypatch):
     monkeypatch.delenv("APP_VERSION", raising=False)
