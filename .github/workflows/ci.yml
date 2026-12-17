@@ -65,6 +65,8 @@ jobs:
       contents: read
       packages: write
       id-token: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}      
     steps:
       - name: Baixar o código
         uses: actions/checkout@v4
@@ -95,4 +97,42 @@ jobs:
       - name: Instalar o cosign
         uses: sigstore/cosign-installer@v4.1.4
       - name: Assinar a imagem
-        run: cosign sign --yes ghcr.io/pedrorubacow/ci-cd01@${{ steps.build.outputs.digest }}  
+        run: cosign sign --yes ghcr.io/pedrorubacow/ci-cd01@${{ steps.build.outputs.digest }}
+
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    env:
+      IMAGE: ghcr.io/pedrorubacow/ci-cd01@${{ needs.publish.outputs.digest }}
+      HOST: ${{ secrets.EC2_HOST }}
+    steps:
+      - name: Deploy na EC2
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: IMAGE,GITHUB_SHA
+          script: |
+            set -e
+            docker pull "$IMAGE"
+            docker rm -f ci-cd01 || true
+            docker run -d --name ci-cd01 --restart unless-stopped \
+              -p 80:5000 -e APP_VERSION="$GITHUB_SHA" "$IMAGE"
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS "http://$HOST/version" | grep -q "$GITHUB_SHA"; then
+              echo "Versão $GITHUB_SHA no ar"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "A versão nova não respondeu"
+          exit 1  
