@@ -41,7 +41,22 @@ jobs:
           dockerfile: Dockerfile
 
       - name: Build da imagem
-        run: docker build -t ci-cd01 .      
+        run: docker build -t ci-cd01 .
+      - name: Gerar SBOM
+        uses: anchore/sbom-action@v0.24.4
+        with:
+          image: ci-cd01
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          artifact-name: sbom.cdx.json
+
+      - name: Scan de vulnerabilidades
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ci-cd01
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"          
   publish:
     needs: docker
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -49,6 +64,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     steps:
       - name: Baixar o código
         uses: actions/checkout@v4
@@ -69,9 +85,14 @@ jobs:
             type=sha
 
       - name: Build e push da imagem
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}  
+      - name: Instalar o cosign
+        uses: sigstore/cosign-installer@v4.1.4
+      - name: Assinar a imagem
+        run: cosign sign --yes ghcr.io/pedrorubacow/ci-cd01@${{ steps.build.outputs.digest }}  
