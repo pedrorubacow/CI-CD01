@@ -103,4 +103,4 @@ cosign verify ghcr.io/pedrorubacow/ci-cd01:sha-<commit> \
 - [x] Fase 6 — deploy na EC2
 - [x] Fase 7 — documentação
 - [x] Fase 8 — Terraform
-- [ ] Fase 9 — monitoramento
+- [x] Fase 9 — monitoramento
