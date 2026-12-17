@@ -1,17 +1,106 @@
 # CI-CD01
-Pipeline de CI/CD de ponta a ponta: testes, build de imagem, segurança da cadeia de suprimentos e deploy automático. Em construção.
+
+![CI](https://github.com/pedrorubacow/CI-CD01/actions/workflows/ci.yml/badge.svg)
+
+API Flask simples usada como veículo para um pipeline de CI/CD de ponta a ponta no GitHub Actions: lint, testes, build de imagem, segurança da cadeia de suprimentos (SBOM, scan de CVEs e assinatura) e deploy automático numa VM EC2 com smoke test.
+
+A aplicação é propositalmente pequena. O foco do projeto é o caminho que o código percorre do commit até produção.
+
+## Fluxo do pipeline
+
+```mermaid
+flowchart LR
+    PR[Pull request] --> B
+    M[Merge na main] --> B
+    B["build<br/>ruff + pytest"] --> D["docker<br/>hadolint + build<br/>SBOM + Trivy"]
+    D -->|só na main| P["publish<br/>push no GHCR<br/>+ assinatura cosign"]
+    P --> DP["deploy<br/>SSH na EC2<br/>+ smoke test"]
+```
+
+Em pull request rodam só `build` e `docker`. `publish` e `deploy` rodam apenas em push na `main`.
+
+## Etapas e por que cada uma existe
+
+| Job | O que faz | Por que existe |
+| --- | --- | --- |
+| `build` | `ruff check` e `pytest` | Código com erro de estilo ou teste quebrado não segue adiante. |
+| `docker` | `hadolint`, `docker build`, SBOM (Syft, CycloneDX) e scan (Trivy) | Barra Dockerfile ruim e CVE crítica com correção disponível **antes do merge** (shift left). O SBOM fica como artefato do run. |
+| `publish` | Push para o GHCR com tag `sha-<commit>` e assinatura keyless com cosign | Gera um artefato rastreável até o commit e prova que ele saiu deste pipeline. Roda só na `main`, para que um PR de terceiros nunca publique imagem. |
+| `deploy` | SSH na EC2, `docker pull` pelo digest, troca do container e smoke test em `/version` | Coloca no ar exatamente a imagem assinada e confirma que a versão nova respondeu, não só que algo respondeu. |
+
+## Decisões de segurança
+
+- **Menor privilégio:** `packages: write` e `id-token: write` só no job `publish`. Os secrets da VM ficam num environment `production` restrito à `main`.
+- **Actions sensíveis fixadas por hash de commit** (Trivy, ssh-action), porque tags podem ser movidas, como aconteceu com a `trivy-action` em março de 2026.
+- **Imagem multi-stage com usuário não-root** e servidor gunicorn.
+- **Deploy e assinatura pelo digest** (`@sha256:...`), não pela tag.
 
 ## Como rodar localmente
-(criar o ambiente virtual, instalar requirements.txt e requirements-dev.txt, rodar python app.py)
+
+Com Python:
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+python app.py
+```
+
+Com Docker:
+```bash
+docker build -t ci-cd01 .
+docker run --rm -p 5000:5000 ci-cd01
+```
+
+Ou direto da imagem publicada:
+```bash
+docker pull ghcr.io/pedrorubacow/ci-cd01:sha-<commit>
+```
 
 ## Endpoints
-(tabela: /health e /version, e o que cada um responde)
+
+| Rota | Resposta |
+| --- | --- |
+| `GET /health` | `{"status": "ok"}` |
+| `GET /version` | `{"version": "<valor de APP_VERSION>"}`, ou `dev` quando a variável não existe. No deploy, recebe o SHA do commit. |
 
 ## Testes
-(pytest -v e ruff check .)
+
+```bash
+ruff check .
+pytest -v
+```
+
+## Verificar a assinatura de uma imagem
+
+```bash
+cosign verify ghcr.io/pedrorubacow/ci-cd01:sha-<commit> \
+  --certificate-identity-regexp '^https://github.com/pedrorubacow/CI-CD01/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+## Problemas reais que apareceram
+
+<!-- Preencha com os casos do diário do projeto. Exemplos que já aconteceram: -->
+- **Scan barrando dependência vulnerável:** para validar o Trivy, adicionei `Django==3.2.0`. O job `docker` falhou com CVEs críticas e voltou a passar depois do revert.
+- **Imagem grande:** o `.dockerignore` e o build multi-stage reduziram a imagem de 282 MB para 200 MB.
+- <!-- outro problema real, com causa e solução -->
+
+## O que eu faria diferente em produção
+
+- **Build uma vez só:** hoje o job `docker` escaneia uma imagem e o `publish` constrói outra. O ideal é construir uma vez e promover a mesma imagem.
+- **Sem porta 22 aberta:** trocar SSH por AWS Systems Manager com autenticação OIDC.
+- **HTTPS** com Nginx ou Load Balancer na frente do container.
+- **`cosign verify` no servidor** antes de rodar a imagem.
+- **Infraestrutura como código:** criar a VM com Terraform em vez do console.
 
 ## Status
+
 - [x] Fase 0 — repositório e regras
 - [x] Fase 1 — API com testes
-- [ ] Fase 2 — CI no GitHub Actions
-...
+- [x] Fase 2 — CI no GitHub Actions
+- [x] Fase 3 — Dockerfile multi-stage e hadolint
+- [x] Fase 4 — publicação no GHCR
+- [x] Fase 5 — SBOM, scan e assinatura
+- [x] Fase 6 — deploy na EC2
+- [x] Fase 7 — documentação
+- [ ] Fase 8 — Terraform
+- [ ] Fase 9 — monitoramento
