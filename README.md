@@ -77,6 +77,18 @@ cosign verify ghcr.io/pedrorubacow/ci-cd01:sha-<commit> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+## Monitoramento
+
+Prometheus, blackbox exporter e Grafana sobem localmente com `docker compose up -d --build` dentro de `monitoring/`. O blackbox testa o `/health` a cada 15 segundos, e a regra `ApiFora` dispara quando a API fica fora por mais de 30 segundos.
+
+Alerta disparando com a API parada:
+
+![Alerta ApiFora em Firing no Prometheus](docs/img/alerta-firing.png)
+
+Queda e retorno da API no Grafana. O pico de latência é o probe esperando o timeout antes de marcar a falha:
+
+![Dashboard do Grafana com disponibilidade e tempo de resposta](docs/img/grafana-dashboard.png)
+
 ## Problemas reais que apareceram
 
 <!-- Preencha com os casos do diário do projeto. Exemplos que já aconteceram: -->
@@ -103,4 +115,4 @@ cosign verify ghcr.io/pedrorubacow/ci-cd01:sha-<commit> \
 - [x] Fase 6 — deploy na EC2
 - [x] Fase 7 — documentação
 - [x] Fase 8 — Terraform
-- [ ] Fase 9 — monitoramento
+- [x] Fase 9 — monitoramento
