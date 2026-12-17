@@ -90,7 +90,7 @@ cosign verify ghcr.io/pedrorubacow/ci-cd01:sha-<commit> \
 - **Sem porta 22 aberta:** trocar SSH por AWS Systems Manager com autenticação OIDC.
 - **HTTPS** com Nginx ou Load Balancer na frente do container.
 - **`cosign verify` no servidor** antes de rodar a imagem.
-- **Infraestrutura como código:** criar a VM com Terraform em vez do console.
+- **State remoto do Terraform:** levar o state para um bucket S3 com lock, para trabalhar de mais de um PC ou em equipe.
 
 ## Status
 
@@ -102,5 +102,5 @@ cosign verify ghcr.io/pedrorubacow/ci-cd01:sha-<commit> \
 - [x] Fase 5 — SBOM, scan e assinatura
 - [x] Fase 6 — deploy na EC2
 - [x] Fase 7 — documentação
-- [ ] Fase 8 — Terraform
+- [x] Fase 8 — Terraform
 - [ ] Fase 9 — monitoramento
