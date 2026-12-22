@@ -44,11 +44,16 @@ jobs:
           dockerfile: Dockerfile
 
       - name: Build da imagem
-        run: docker build -t ci-cd01 .
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            -t ci-cd01:${{ github.sha }} .
+
       - name: Gerar SBOM
         uses: anchore/sbom-action@v0.24.4
         with:
-          image: ci-cd01
+          image: ci-cd01:${{ github.sha }}
           format: cyclonedx-json
           output-file: sbom.cdx.json
           artifact-name: sbom.cdx.json
@@ -56,10 +61,23 @@ jobs:
       - name: Scan de vulnerabilidades
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ci-cd01
+          image-ref: ci-cd01:${{ github.sha }}
           severity: CRITICAL
           ignore-unfixed: true
-          exit-code: "1"          
+          exit-code: "1"
+
+      - name: Salvar a imagem aprovada
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save ci-cd01:${{ github.sha }} -o imagem.tar
+
+      - name: Guardar a imagem como artefato
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: imagem
+          path: imagem.tar
+          retention-days: 1
+
   publish:
     needs: docker
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -69,10 +87,17 @@ jobs:
       packages: write
       id-token: write
     outputs:
-      digest: ${{ steps.build.outputs.digest }}      
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      REPO_IMAGEM: ghcr.io/pedrorubacow/ci-cd01
     steps:
-      - name: Baixar o código
-        uses: actions/checkout@v4
+      - name: Baixar a imagem aprovada
+        uses: actions/download-artifact@v8
+        with:
+          name: imagem
+
+      - name: Carregar a imagem
+        run: docker load -i imagem.tar
 
       - name: Login no GHCR
         uses: docker/login-action@v4
@@ -81,27 +106,21 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Gerar tags e labels
-        id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=sha
+      - name: Tag e push da mesma imagem
+        id: push
+        run: |
+          TAG="sha-${GITHUB_SHA::7}"
+          docker tag "ci-cd01:${GITHUB_SHA}" "$REPO_IMAGEM:$TAG"
+          docker push "$REPO_IMAGEM:$TAG"
+          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$REPO_IMAGEM:$TAG" | cut -d@ -f2)
+          echo "Publicado $REPO_IMAGEM:$TAG ($DIGEST)"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
 
-      - name: Build e push da imagem
-        id: build
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}  
       - name: Instalar o cosign
         uses: sigstore/cosign-installer@v4.1.4
-      - name: Assinar a imagem
-        run: cosign sign --yes ghcr.io/pedrorubacow/ci-cd01@${{ steps.build.outputs.digest }}
 
+      - name: Assinar a imagem
+        run: cosign sign --yes "$REPO_IMAGEM@${{ steps.push.outputs.digest }}"
 
   deploy:
     needs: publish
