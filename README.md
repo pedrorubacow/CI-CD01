@@ -91,10 +91,12 @@ Queda e retorno da API no Grafana. O pico de latência é o probe esperando o ti
 
 ## Problemas reais que apareceram
 
-<!-- Preencha com os casos do diário do projeto. Exemplos que já aconteceram: -->
-- **Scan barrando dependência vulnerável:** para validar o Trivy, adicionei `Django==3.2.0`. O job `docker` falhou com CVEs críticas e voltou a passar depois do revert.
-- **Imagem grande:** o `.dockerignore` e o build multi-stage reduziram a imagem de 282 MB para 200 MB.
-- <!-- outro problema real, com causa e solução -->
+- **Container subia, mas não respondia:** o Flask escutava em `127.0.0.1`, o localhost do próprio container. Passei a escutar em `0.0.0.0` e removi o `debug=True`, que nesse endereço permitiria executar código no servidor.
+- **Imagem grande:** o `COPY . .` levava `.venv`, `.git` e testes para a imagem. Com `.dockerignore` ela caiu de 282 MB para 200 MB, e com o build multi-stage copiando só os pacotes instalados, para 185 MB.
+- **Usuário não-root sumindo:** o `useradd` estava no estágio builder, que é descartado no multi-stage. Movi para o estágio final; o hadolint apontou um `RUN` que tinha ficado esquecido (DL3059).
+- **CI falhou no lint, mas passava na minha máquina:** imports fora de ordem (I001) que eu não tinha checado antes do push. Corrigi com `ruff check --fix .` e passei a rodar o ruff antes de todo push.
+- **Validar que o scan barra de verdade:** adicionei `Django==3.2.0` de propósito. O job `docker` falhou com 6 CVEs críticas e voltou a passar depois do revert.
+- **Tags da `trivy-action` comprometidas (março de 2026):** como tag de action pode ser movida, fixei as actions sensíveis pelo hash do commit.
 
 ## O que eu faria diferente em produção
 
