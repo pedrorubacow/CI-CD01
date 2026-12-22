@@ -34,6 +34,7 @@ Em pull request rodam só `build` e `docker`. `publish` e `deploy` rodam apenas 
 - **Actions sensíveis fixadas por hash de commit** (Trivy, ssh-action), porque tags podem ser movidas, como aconteceu com a `trivy-action` em março de 2026.
 - **Imagem multi-stage com usuário não-root** e servidor gunicorn.
 - **Deploy e assinatura pelo digest** (`@sha256:...`), não pela tag.
+- **Build único (build once, promote):** a imagem é construída uma vez no job `docker`, passa pelo SBOM e pelo scan e é repassada como artefato ao `publish`, que publica e assina exatamente essa imagem.
 
 ## Como rodar localmente
 
@@ -100,7 +101,6 @@ Queda e retorno da API no Grafana. O pico de latência é o probe esperando o ti
 
 ## O que eu faria diferente em produção
 
-- **Build uma vez só:** hoje o job `docker` escaneia uma imagem e o `publish` constrói outra. O ideal é construir uma vez e promover a mesma imagem.
 - **Sem porta 22 aberta:** trocar SSH por AWS Systems Manager com autenticação OIDC.
 - **HTTPS** com Nginx ou Load Balancer na frente do container.
 - **`cosign verify` no servidor** antes de rodar a imagem.
